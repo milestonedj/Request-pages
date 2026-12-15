@@ -70,6 +70,11 @@
   details.tbl table { border-collapse: collapse; margin-top: 8px; }
   details.tbl td, details.tbl th { border:1px solid var(--line); padding:4px 10px; text-align:left; color: var(--ink-2); }
 
+  .couple-pin { display:inline-block; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color: var(--gold); border:1px solid var(--gold); border-radius:999px; padding:1px 8px; margin-right:6px; vertical-align:2px; }
+  .sp-btn { font-size:12px; color: var(--ink-3); border:1px solid var(--line); border-radius:999px; padding:6px 12px; text-decoration:none; margin-right:8px; align-self:center; white-space:nowrap; }
+  .sp-btn:hover { color: var(--ink); }
+  .remote-card { padding:18px; margin-bottom:14px; }
+  .remote-card .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
   /* couples */
   .couple-card { border:1px solid var(--line); border-radius: var(--radius); margin-bottom:12px; overflow:hidden; }
   .couple-head { display:flex; align-items:center; gap:14px; padding:16px 18px; cursor:pointer; background: var(--surface); }
@@ -166,6 +171,19 @@
 
   <!-- COUPLES (pre-consult intake) -->
   <section id="tab-couples" style="display:none">
+    <div class="card remote-card">
+      <div class="eyebrow">Couple remote</div>
+      <p class="subtle" style="font-size:13px;margin-top:6px">A private link just for the couple: they queue songs for cocktail hour and dinner, and their picks pin to the top of Tonight on their wedding night.</p>
+      <div class="row">
+        <input id="rmNames" class="input" placeholder="Names, e.g. Cortnie & Jordan" style="flex:2;min-width:180px">
+        <input id="rmDate" class="input" type="date" style="flex:1;min-width:150px">
+        <button class="btn small" id="rmMake" type="button">Make link</button>
+      </div>
+      <div id="rmOut" style="display:none;margin-top:12px">
+        <input id="rmLink" class="input" readonly onclick="this.select()">
+        <div class="row"><button class="btn ghost small" id="rmCopy" type="button">Copy link</button><a class="btn ghost small" id="rmOpen" target="_blank" rel="noopener">Open</a></div>
+      </div>
+    </div>
     <div class="toolbar">
       <input id="coupleSearch" class="input" placeholder="Search couples, venue, date…" style="flex:1;min-width:180px">
       <button class="btn ghost small" id="csvCouples">Export CSV</button>
@@ -221,7 +239,10 @@
       g.played = g.played && r.played; // group counts as played only if all are
       if (!g.art && r.art) g.art = r.art;
     });
-    return [...groups.values()].sort((a, b) => Math.max(...b.times) - Math.max(...a.times));
+    // the couple's own picks (from their private remote) always sit on top, unplayed first
+    const isCouple = (g) => g.venue === "couple";
+    return [...groups.values()].sort((a, b) =>
+      (isCouple(b) && !b.played) - (isCouple(a) && !a.played) || Math.max(...b.times) - Math.max(...a.times));
   }
 
   function renderList(el, obj, date, { live } = {}) {
@@ -238,7 +259,7 @@
         ${g.art ? `<img class="song-art" src="${esc(g.art)}" alt="" loading="lazy" />`
                 : `<div class="song-art"></div>`}
         <div class="req-body">
-          <div class="song-title">${esc(g.song)}
+          <div class="song-title">${g.venue === "couple" ? '<span class="couple-pin">💍 Couple</span> ' : ""}${esc(g.song)}
             ${g.ids.length > 1 ? `<span class="count-badge">×${g.ids.length}</span>` : ""}
           </div>
           <div class="song-artist">${esc(g.artist)}</div>
@@ -246,6 +267,8 @@
           <div class="req-meta">${g.times.sort((a,b)=>a-b).map(fmtTime).join(" · ")}
             ${g.venue ? " · " + esc(g.venue) : ""}</div>
         </div>
+        ${live ? `<a class="sp-btn" target="_blank" rel="noopener" title="Find it in Spotify to queue it"
+            href="https://open.spotify.com/search/${encodeURIComponent((g.song || "") + " " + (g.artist || ""))}">Spotify</a>` : ""}
         ${live ? `<button class="play-btn ${g.played ? "done" : ""}" data-i="${i}">
           ${g.played ? "✓ Played" : "Mark played"}</button>` : ""}
       </div>`).join("");
@@ -421,6 +444,17 @@
 
   subscribeIntake((data) => { intakeData = data || {}; renderCouples(); }, denied);
   $("coupleSearch").addEventListener("input", renderCouples);
+
+  // ---------- couple remote links ----------
+  $("rmMake").addEventListener("click", () => {
+    const n = $("rmNames").value.trim(), d = $("rmDate").value;
+    if (!n || !d) { (!n ? $("rmNames") : $("rmDate")).focus(); return; }
+    const base = location.href.replace(/[^/]*([?#].*)?$/, "");
+    const link = base + "couple.html?n=" + encodeURIComponent(n) + "&d=" + d;
+    $("rmLink").value = link; $("rmOpen").href = link; $("rmOut").style.display = "";
+  });
+  $("rmCopy").addEventListener("click", (e) => navigator.clipboard?.writeText($("rmLink").value).then(() => {
+    e.target.textContent = "Copied!"; setTimeout(() => (e.target.textContent = "Copy link"), 1600); }));
 
   function renderCouples() {
     const q = $("coupleSearch").value.trim().toLowerCase();

@@ -6,6 +6,7 @@ Song requests, tips, printable signs and the pre-consult intake form. Static sit
 |---|---|---|
 | `dashboard.html` | Owner | Live requests, history by night, insights, CSV export, Couples tab |
 | `request.html` | Guests (via QR) | Search a song and send the request |
+| `couple.html` | The couple only | Private remote: queue songs for cocktail hour, dinner or "play next"; picks pin to the top of Tonight on their wedding night. Make the link in Dashboard > Couples > Couple remote |
 | `print.html` | Guests (printed) | Vertical sign: letter, 8x10, 5x7 or 4x6; requests + tips, requests only, or tips only |
 | `display-milestone.html` | Guests (on a screen) | Landscape business-card display with request and tip QRs |
 | `intake.html` | Booked couples | Pre-consult form with a private link to edit any time |

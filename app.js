@@ -104,6 +104,24 @@ export async function addRequest(req) {
   return id;
 }
 
+// Same as addRequest, but filed under a given event night (YYYY-MM-DD).
+// Used by the couple's remote so picks made ahead land on their wedding night.
+export async function addRequestFor(date, req) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return addRequest(req);
+  const payload = { ...req, ts: Date.now(), played: false };
+  if (mode === "firebase") {
+    const node = fb.push(fb.ref(fb.db, `requests/${date}`));
+    await fb.set(node, payload);
+    return node.key;
+  }
+  const all = lsRead();
+  const id = "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  (all[date] ||= {})[id] = payload;
+  lsWrite(all);
+  localPing();
+  return id;
+}
+
 // Live subscription to one night. Returns an unsubscribe function.
 export function subscribeToNight(date, cb, onErr) {
   if (mode === "firebase") {

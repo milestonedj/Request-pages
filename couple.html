@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>Your Music</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Montserrat:wght@400;500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="styles.css" />
+<style>
+  .page { max-width: 560px; }
+  header.req-head { text-align: center; padding: 26px 0 8px; }
+  header.req-head h1 { margin-top: 10px; }
+  .moments { display: flex; gap: 8px; margin-top: 18px; }
+  .moments button {
+    flex: 1; padding: 12px 6px; border-radius: 999px; border: 1px solid var(--line);
+    background: transparent; color: var(--ink-2); font: inherit; font-size: 13px; cursor: pointer;
+  }
+  .moments button.on { border-color: var(--gold); color: var(--gold); }
+  #results { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
+  .hint { font-size: 13px; color: var(--ink-3); text-align: center; margin-top: 14px; }
+  .hint button { background: none; border: none; color: var(--gold); font: inherit; cursor: pointer; text-decoration: underline; }
+  .row-add { margin-left: auto; font-size: 12px; color: var(--gold); letter-spacing: .1em; text-transform: uppercase; }
+  .sent { margin-top: 30px; }
+  .sent h3 { font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: var(--ink-3); font-weight: 500; }
+  .sent li { list-style: none; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .sent li span { color: var(--ink-3); font-size: 12px; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--surface); border: 1px solid var(--gold);
+    color: var(--ink); padding: 10px 18px; border-radius: 999px; font-size: 14px; display: none; }
+  .spin { display:inline-block; width:16px; height:16px; border:2px solid var(--ink-3); border-top-color: var(--gold); border-radius:50%; animation: sp .8s linear infinite; vertical-align:-3px; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="page">
+  <div id="demoBanner" class="banner" style="display:none">Demo mode — picks save on this device only.</div>
+
+  <header class="req-head">
+    <div class="eyebrow" id="who">Your music</div>
+    <h1 class="display">Queue a song</h1>
+    <p class="muted" style="margin-top:12px" id="sub">Just for the two of you. Pick a moment, search, tap a song. It goes straight to my booth.</p>
+  </header>
+
+  <div class="moments" id="moments">
+    <button data-m="Cocktail hour" class="on" type="button">Cocktail hour</button>
+    <button data-m="Dinner" type="button">Dinner</button>
+    <button data-m="Play next" type="button">Play next</button>
+  </div>
+
+  <div style="margin-top:16px">
+    <input id="q" class="input" type="search" autocomplete="off" placeholder="Song title or artist…" aria-label="Search for a song" />
+  </div>
+  <div id="results" role="listbox" aria-label="Song suggestions"></div>
+  <p class="hint" id="manualHint" style="display:none">Can't find the exact version? <button id="manualBtn" type="button">Type it in</button></p>
+
+  <div class="sent" id="sentWrap" style="display:none">
+    <h3>Sent from this phone</h3>
+    <ul id="sentList" style="padding:0;margin:8px 0 0"></ul>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script type="module">
+  import { initStore, addRequestFor, searchSongs, esc } from "./app.js?v=6";
+
+  const $ = (id) => document.getElementById(id);
+  const p = new URLSearchParams(location.search);
+  const names = (p.get("n") || "").slice(0, 60);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(p.get("d") || "") ? p.get("d") : "";
+  if (names) $("who").textContent = names;
+  if (!date) $("sub").textContent = "This link is missing its wedding date. Ask your DJ for a fresh one.";
+
+  const mode = await initStore();
+  if (mode !== "firebase") $("demoBanner").style.display = "block";
+
+  let moment = "Cocktail hour";
+  $("moments").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+    $("moments").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+    moment = b.dataset.m;
+  }));
+
+  const KEY = "mw_couple_sent_" + date;
+  const sentRead = () => { try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch { return []; } };
+  function renderSent() {
+    const s = sentRead();
+    $("sentWrap").style.display = s.length ? "" : "none";
+    $("sentList").innerHTML = s.slice().reverse().map((x) =>
+      `<li>${esc(x.song)} <span>· ${esc(x.artist)} · ${esc(x.moment)}</span></li>`).join("");
+  }
+  renderSent();
+
+  function toast(msg) { const t = $("toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = "none", 2200); }
+
+  async function send(song, artist, art) {
+    if (!date) return;
+    try {
+      await addRequestFor(date, {
+        song: song.slice(0, 200), artist: (artist || "Unknown artist").slice(0, 200), art: (art || "").slice(0, 400),
+        requester: ("💍 " + (names || "Couple")).slice(0, 60), note: ("[" + moment + "]").slice(0, 140), venue: "couple",
+      });
+      const s = sentRead(); s.push({ song, artist, moment, ts: Date.now() }); localStorage.setItem(KEY, JSON.stringify(s.slice(-100)));
+      renderSent(); toast("Sent: " + song);
+    } catch (e) { console.error(e); toast("That didn't go through. Check your signal and try again."); }
+  }
+
+  let timer = null, seq = 0;
+  $("q").addEventListener("input", () => {
+    clearTimeout(timer);
+    const term = $("q").value.trim();
+    if (term.length < 2) { $("results").innerHTML = ""; $("manualHint").style.display = "none"; return; }
+    $("results").innerHTML = '<p class="hint"><span class="spin"></span>&nbsp; searching…</p>';
+    timer = setTimeout(async () => {
+      const my = ++seq; let items;
+      try { items = await searchSongs(term); } catch { items = null; }
+      if (my !== seq) return;
+      $("manualHint").style.display = "";
+      if (!items || !items.length) { $("results").innerHTML = '<p class="hint">' + (items === null ? "Search is busy right now." : "No matches.") + '</p>'; return; }
+      $("results").innerHTML = items.map((t, i) => `
+        <div class="song-row" role="option" tabindex="0" data-i="${i}">
+          <img class="song-art" loading="lazy" alt="" src="${esc(t.artworkUrl100 || "")}" />
+          <div class="song-meta"><div class="song-title">${esc(t.trackName)}</div><div class="song-artist">${esc(t.artistName)}</div></div>
+          <div class="row-add">Add</div>
+        </div>`).join("");
+      $("results").querySelectorAll(".song-row").forEach((row) => {
+        const go = () => { const t = items[+row.dataset.i]; send(t.trackName, t.artistName, (t.artworkUrl100 || "").replace("100x100", "200x200")); };
+        row.addEventListener("click", go);
+        row.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+      });
+    }, 350);
+  });
+
+  $("manualBtn").addEventListener("click", () => {
+    const song = prompt("Song title (add the version, e.g. 'acoustic' or 'instrumental', if it matters)");
+    if (!song) return;
+    const artist = prompt("Artist") || "";
+    send(song.trim(), artist.trim(), "");
+  });
+</script>
+</body>
+</html>
